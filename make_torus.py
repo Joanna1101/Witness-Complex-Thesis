@@ -183,9 +183,9 @@ def make_torus(R, r, w1, p, q, eps, samples, type, plot, a=0, k=0):
         t = np.linspace(0, T, samples)
             
     if type == "classical":
-        x,y,z = classical_torus(R, r, w1, w2, t, True)
+        x,y,z = classical_torus(R, r, w1, w2, t, plot)
     elif type == "wiggly":
-        x,y,z = wiggle_torus(R, r, w1, w2, t, a, k, True)
+        x,y,z = wiggle_torus(R, r, w1, w2, t, a, k, plot)
     else:
         print("Unrecognized Mapping Type")
         return []
