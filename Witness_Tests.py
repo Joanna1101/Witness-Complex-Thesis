@@ -1,9 +1,7 @@
 ## IMPORTS ###################################################################################################################################
 ##############################################################################################################################################
-import numpy as np
-import matplotlib.pyplot as plt
-import gudhi as gd
 from Witness_Complex import *
+from Witness_Complex_CUDA import *
 from make_torus import *
 from Sprott_Q import *
 from prettytable import PrettyTable
@@ -18,14 +16,15 @@ def torusTest():
     w1 = 1
     p = (1+np.sqrt(5))/2
     q = 1
+    n = 2000
     
-    x, y, z, t = make_torus(R, r, w1, p, q, 10e-3, 500, "classical", True)
-    print("made torus")
+    # so if you make plot true in torchy_cuda_yay it breaks everything. Idk why. OMP error?????
+    x, y, z, t = make_torus(R, r, w1, p, q, 10e-3, n, "classical", False)
         
-    # Boy Do I need to vectorize this >___<
+    # CHANGED: N landmarks should be some fraction of n probly
     print("Constructing Fuzzy Witness Complex")
-    (st, dim, vert, simplices, betti, lands) = fuzzy_witness_complex(x, y, z, "torus_phi_n150", n_landmarks = 100, max_dim = 3, eps = 3.5, R = 5)
-    print("made complex")
+    nland = round(n/5)
+    (st, dim, vert, simplices, betti, lands) = fuzzy_witness_complex_CUDA(x, y, z, f"torus_n={n}_land={nland}", n_landmarks = nland, max_dim = 3, eps = 2, R = 3)
     
     table = PrettyTable()
     table.field_names = ["Type", "Dimension", "Vertices", "Simplices", "Betti Numbers"]
@@ -37,24 +36,29 @@ def torusTest():
 def QTest():
     f = 0.5
     d = 3.1
-    tmax = 1000
-    tstep = 0.3   
+    trans_t = 10
+    obs_t = 500
+    tstep = 0.3
     x0 = np.array([1.0, 1.0, 1.0])
+    eps = 1e-6
     
-    x, y, z = makeQ(x0, d, f, tmax, tstep)
-    
+    x, y, z = makeQ(x0, d, f, trans_t, obs_t, tstep, eps)
+        
     print("Constructing Fuzzy Witness Complex")
-    (st, dim, vert, simplices, betti, lands) = fuzzy_witness_complex(x, y, z, "Q", n_landmarks = 100, max_dim = 3, eps = 3.5, R = 5)
+    nland = round(obs_t/4) # completely arbitrary for now
+    (st, dim, vert, simplices, betti, lands) = fuzzy_witness_complex_CUDA(x, y, z, f"Q_nland={nland}_eps={1}", n_landmarks = nland, max_dim = 3, eps = 1, R = 10)
     print("made complex")
+    
+    # increasing eps hugely increases memory usage. makes sense, adding a bunch of extra connections
     
     table = PrettyTable()
     table.field_names = ["Type", "Dimension", "Vertices", "Simplices", "Betti Numbers"]
-    table.add_row(["Torus", dim, vert, simplices, str(betti)])
+    table.add_row(["System Q!", dim, vert, simplices, str(betti)])
     print(table)
-    
-    
 
 ## MAIN ######################################################################################################################################
 ##############################################################################################################################################
 if __name__ == "__main__":
-    torusTest()
+    print("Starting test")
+    # torusTest()
+    QTest()
