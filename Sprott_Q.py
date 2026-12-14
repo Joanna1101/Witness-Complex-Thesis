@@ -102,7 +102,7 @@ def QOneJet(t, w, d, f):
     
     return wdot, vdot
     
-def makeQ(x0, d, f, trans_t, obs_t, tstep, eps):
+def makeQ(x0, d, f, trans_t, obs_t, tstep, eps, ds):
     """
     Uses solve_ivp to let system approach attractor; returns trajectory x, y, z along attractor
     Inputs:  x0.........(np array) initial condition
@@ -111,6 +111,7 @@ def makeQ(x0, d, f, trans_t, obs_t, tstep, eps):
              obs_t......(int) max time to integrate to *after* transient
              tstep......(int) time step for integration
              eps........(float) relative and absolute tolerance for solving ivp
+             ds.........(float) change in position step size
     Outputs: x, y, z....(List, List, List) 3d mapping of attractor
     """
     # Notes: Q is autonomous, tmax/10 = transient duration?
@@ -124,25 +125,52 @@ def makeQ(x0, d, f, trans_t, obs_t, tstep, eps):
     T = []
     time = 1
     
-    while time <= obs_t:
-        soln = solve_ivp(lambda t, w: Q(w, d, f), (time, time + tstep), x0, method = "RK45")
-        W.append(soln.y.T)
-        T.append(soln.t)
-        x0 = soln.y[:, -1]
-        time += tstep
+    # while time <= obs_t:
+    #     soln = solve_ivp(lambda t, w: Q(w, d, f), (time, time + tstep), x0, method = "RK45", rtol = eps, atol = eps, max_step = 0.01)
+    #     W.append(soln.y.T)
+    #     T.append(soln.t)
+    #     x0 = soln.y[:, -1]
+    #     time += tstep
     
-    W = np.vstack(W)
-    T = np.concatenate(T)
+    soln = solve_ivp(lambda t, w: Q(w, d, f), (0.0, obs_t), x0, method = "RK45", rtol = eps, atol = eps, max_step = tstep)
+    T = soln.t 
+    W = soln.y.T 
+    
+    # get rid of duplicates
+    T, idx = np.unique(T, return_index = True)
+    W = W[idx]
+    
     x = W[:, 0]
     y = W[:, 1]
     z = W[:, 2]
     
-    # fig = go.Figure(data = [go.Scatter3d(x=x, y=y, z=z, mode="lines", line = dict(width = 3, color = T, colorscale = "viridis"))])
-    fig = go.Figure(data = [go.Scatter3d(x=x, y=y, z=z, mode="lines", line = dict(width = 3, color = "deepskyblue"))])
+    # distances
+    # The vision is find distances between adjacent points
+    dW = np.diff(W, axis=0)
+    lens = np.linalg.norm(dW, axis = 1)
+    s = np.concatenate(([0.0], np.cumsum(lens))) # what
+    s_unif = np.arange(0, s[-1], ds)             # equally spaced samples
+    
+    # Interpolating coordinates (Resampling)
+    x = np.interp(s_unif, s, x)
+    y = np.interp(s_unif, s, y)
+    z = np.interp(s_unif, s, z)
+    T_unif = np.interp(s_unif, s, T)
+        
+    # Calculating speeds for funsies
+    # Idk if im actually gonna use this but maybe i could
+    xdot = -z
+    ydot = x - y
+    zdot = d*x + y**2 + f*z
+    speeds = np.sqrt(xdot**2 + ydot**2 + zdot**2)
+    
+    
+    fig = go.Figure(data = [go.Scatter3d(x=x, y=y, z=z, mode="lines", line = dict(width = 3, color = T, colorscale = "viridis"))])
+    # fig = go.Figure(data = [go.Scatter3d(x=x, y=y, z=z, mode="lines", line = dict(width = 3, color = "deepskyblue"))])
     fig.update_layout(title = f"Q: f = {f} and d = {d}, tt ={trans_t}, ot = {obs_t}", scene = dict(xaxis_title = "x", yaxis_title = "y", zaxis_title = "z"))
-    fig.write_html(f"Q_f={f}_d={d}_tt={trans_t}_ot={obs_t}.html")
+    fig.write_html(f"Q_f=COLOR.html")
 
-    return x, y, z
+    return x, y, z, speeds, T_unif, s_unif
     
     
     
@@ -152,10 +180,24 @@ if __name__ == "__main__":
     f = 0.5
     d = 3.1
     trans_t = 10 # increase to discard more transient (but lowkey system converges pretty fast)
-    obs_t = 100 # increase to get longer trajectory (would like to show 10-50-100-500)
-    tstep = 0.3   
+    obs_t = 500  # increase to get longer trajectory (would like to show 10-50-100-500)
+    tstep = 0.3  # Integration interval
+    ds = 0.05    # Euclidean dist between samples
     x0 = np.array([1.0, 1.0, 1.0])
     eps = 1e-6
     
-    # x, y, z = makeQ(x0, d, f, trans_t, obs_t, tstep, eps)
-    testObsTimes()
+    x, y, z, speeds, T, S = makeQ(x0, d, f, trans_t, obs_t, tstep, eps, ds)
+    
+    W_uniform = np.column_stack((x, y, z))
+
+    distances = np.linalg.norm(
+        np.diff(W_uniform, axis=0),
+        axis=1
+    )
+
+    print("Target spacing:", ds)
+    print("Mean spacing:", distances.mean())
+    print("Minimum spacing:", distances.min())
+    print("Maximum spacing:", distances.max())
+    # testObsTimes()
+    

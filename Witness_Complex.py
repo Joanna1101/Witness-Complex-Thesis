@@ -90,9 +90,9 @@ def fuzzy_simplex_tree(landmarks, witnesses, max_dim = 3, eps = 0, R = 0):
     filt = 1
 
     # Is it even working
-    # print("D shape:", D.shape)
-    # print("Total landmark-witness pairs:", D.size)
-    # print("Valid pairs:", np.sum(D != -1))
+    print("D shape:", D.shape)
+    print("Total landmark-witness pairs:", D.size)
+    print("Valid pairs:", np.sum(D != -1))
 
     # Pairwise compare landmarks
     if max_dim >= 2:
@@ -108,10 +108,11 @@ def fuzzy_simplex_tree(landmarks, witnesses, max_dim = 3, eps = 0, R = 0):
         filt += 1
         
     while dim <= max_dim:
+        print(f"Dim = {dim}")
         Dhat = np.zeros((len(new_sims), len(witnesses)))
         
         for i in range(len(new_sims)):     # simplices
-            for j in range(D.shape[1]):  # witnesses
+            for j in range(D.shape[1]):    # witnesses
                 # find closest landmark
                 closest_d = np.inf
                 closest_p = None

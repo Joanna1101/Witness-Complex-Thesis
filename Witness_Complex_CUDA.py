@@ -11,7 +11,7 @@ import time
 
 ## HELPERS ###################################################################################################################################
 ##############################################################################################################################################
-def plotComplex(witnesses, landmarks, st, name, max_dim):
+def plotComplex(witnesses, landmarks, st, name, max_dim, x, y, z):
     """
     Plots the simplicial complex    
     """
@@ -19,7 +19,7 @@ def plotComplex(witnesses, landmarks, st, name, max_dim):
     ax = fig.add_subplot(111, projection='3d')
 
     # ax.scatter(witnesses[:,0], witnesses[:,1], witnesses[:,2], c = "blue", s=5, alpha=0.3, label = "Witnesses")
-    ax.scatter(landmarks[:,0], landmarks[:,1], landmarks[:,2], c = "red", s=10, alpha= 0.5, label = "Landmarks")
+    ax.scatter(landmarks[:,0], landmarks[:,1], landmarks[:,2], c = "red", s=15, alpha= 0.8, label = "Landmarks")
 
     # Edges BETWEEN LANDMARKS
     for simplex in st.get_skeleton(max_dim):
@@ -32,12 +32,20 @@ def plotComplex(witnesses, landmarks, st, name, max_dim):
     ax.legend(loc="upper right")
     plt.savefig(f"{name}.png")
     plt.close(fig)   
+    
+    fig = plt.figure(figsize=(8,8))
+    ax = fig.add_subplot(111, projection='3d')
+    ax.plot(x, y, z, color = "plum", alpha = 0.8, label = "trajectory")
+    ax.scatter(landmarks[:,0], landmarks[:,1], landmarks[:,2], c = "red", s=10, alpha= 0.8, label = "Landmarks")
+    ax.set_title("Landmarks only")
+    plt.savefig(f"Landmarks_{len(landmarks)}.png")
+    plt.close(fig)
 
 ## SIMPLEX TREE ##############################################################################################################################
 ##############################################################################################################################################
 def make_distance_matrix(landmarks, witnesses, eps):
     """
-    Constructs distance matrix for a given simplex tree
+    Constructs distance matrix btwn landmarks and witnesses
     Inputs:  landmarks....(np array)
              witnesses....(np array)
              eps..........(float) Radius for which a witness "witnesses"  a landmark
@@ -45,13 +53,13 @@ def make_distance_matrix(landmarks, witnesses, eps):
     """
     L = torch.tensor(landmarks, dtype = torch.float32, device="cuda")
     W = torch.tensor(witnesses, dtype = torch.float32, device="cuda")
-    distances = torch.cdist(L, W)
+    distances = torch.cdist(L, W)                    # allocate memory here
     D = distances.masked_fill(distances > eps, -1.0) # avoids making second tensor instead of .where
     return D
 
 def makeDhat(D, landmarks, new_sims, R):
     """
-    Makes Dhat as tensor
+    Makes Dhat as tensor, all ops on GPU
     Inputs:  D..............(CUDA tensor) distance if distance < R, otherwise -1.
              landmarks....(np array)
              new_sims.....(np array) list of simplices
@@ -106,10 +114,10 @@ def fuzzy_simplex_tree_CUDA(landmarks, witnesses, max_dim = 3, eps = 0, R = 0):
 
     # Pairwise compare landmarks
     if max_dim >= 2:
-        witnessed = (D >= 0).float()
+        witnessed = (D >= 0).float() # do this in make D
         
         # symmetric, diag counts num witnesses/landmark
-        shared = witnessed @ witnessed.T
+        shared = witnessed @ witnessed.T # expensive
         
         # keep only unique non-diag pairs of landmarks
         pair_mask = torch.triu(shared > 0, diagonal = 1) # boolean matrix, only need upper triangular part
@@ -124,9 +132,9 @@ def fuzzy_simplex_tree_CUDA(landmarks, witnesses, max_dim = 3, eps = 0, R = 0):
         
     while dim <= max_dim:
         current_sims = new_sims
-        Dhat = makeDhat(D, landmarks, new_sims, R)
+        Dhat = makeDhat(D, landmarks, new_sims, R) # Tell CUDA to deallocate for D
         Dhat = Dhat.float()
-        shared = Dhat @ Dhat.T
+        shared = Dhat @ Dhat.T # expensive probably
         
         pairs = torch.triu(shared > 0, diagonal = 1).nonzero(as_tuple = False).cpu().tolist()
         
@@ -172,6 +180,8 @@ def fuzzy_witness_complex_CUDA(x, y, z, name, n_landmarks, max_dim, eps, R):
     
     print("landmarks and witnesses")
     # Landmarks equispaced in time
+    # chop into grid cells, if i dont have a lnadmark in there dont add another one
+    # nonuniform spacing based on speed traveling same distance per point (delta x) delta t = deltax / speed fix delta x let delta t vary 
     landmark_is = np.linspace(0, N-1, n_landmarks, dtype = int)
     landmarks = points[landmark_is]
     mask = np.ones(N, dtype=bool)
@@ -197,7 +207,7 @@ def fuzzy_witness_complex_CUDA(x, y, z, name, n_landmarks, max_dim, eps, R):
     plt.savefig(f"Witness_Persistence_{name}.png")
     plt.close(fig) 
     
-    plotComplex(witnesses, landmarks, simplex_tree, name, 2)
+    plotComplex(witnesses, landmarks, simplex_tree, name, 2, x, y, z)
     
     return (simplex_tree,
             simplex_tree.dimension(),
